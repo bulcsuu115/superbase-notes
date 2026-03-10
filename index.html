@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="hu">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Supabase Notes</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+
+    <!-- CSS Stylesheet -->
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body>
+    <h1>📝 Supabase Notes</h1>
+
+    <section>
+        <h2>Új jegyzet</h2>
+        <form id="noteForm">
+            <input id="title" placeholder="A jegyzet címe..." required autocomplete="off" />
+            <textarea id="content" placeholder="Írd ide a jegyzeted tartalmát..." rows="5" required></textarea>
+            <button type="submit" id="saveButton">Jegyzet Mentése</button>
+        </form>
+    </section>
+
+    <hr />
+
+    <section>
+        <h2>Jegyzetek</h2>
+        <div id="list">
+            <div style="text-align: center; color: var(--text-muted); padding: 20px;">
+                Betöltés...
+            </div>
+        </div>
+    </section>
+
+    <script>
+        const SUPABASE_URL = "https://ylvwqysfzrzbvhnncmcg.supabase.co";
+        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlsdndxeXNmenJ6YnZobm5jbWNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNDI4MzUsImV4cCI6MjA4ODcxODgzNX0.FVRDi_oORJ62rpjrzj1X2dsLULcK7of43Np4t5dH2_o";
+
+        let supabaseClient;
+        try {
+            supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        } catch (e) {
+            console.error("Supabase client error:", e);
+        }
+
+        const form = document.getElementById("noteForm");
+        const listEl = document.getElementById("list");
+        const saveButton = document.getElementById("saveButton");
+
+        // XSS elleni védelem
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = text ?? "";
+            return div.innerHTML;
+        }
+
+        // Jegyzetek betöltése
+        async function loadNotes() {
+            if (!supabaseClient || SUPABASE_URL.includes("IDE_JON")) {
+                listEl.innerHTML = `
+            <div style="background: rgba(255, 107, 107, 0.1); border: 1px solid #ff6b6b; color: #ff6b6b; padding: 20px; border-radius: 8px; text-align: center;">
+              <h3>Hiányzó konfiguráció!</h3>
+              <p>Kérlek állítsd be a <code>SUPABASE_URL</code> és <code>SUPABASE_ANON_KEY</code> értékeket az <code>index.html</code> fájlban.</p>
+            </div>
+          `;
+                return;
+            }
+
+            listEl.innerHTML = '<div style="text-align: center; color: var(--text-muted);">Frissítés...</div>';
+
+            const { data, error } = await supabaseClient
+                .from("notes")
+                .select("id, title, content, created_at")
+                .order("created_at", { ascending: false });
+
+            if (error) {
+                listEl.innerHTML = `<p style="color:#ff6b6b; text-align: center;">Hiba történt: ${escapeHtml(error.message)}</p>`;
+                return;
+            }
+
+            if (!data || data.length === 0) {
+                listEl.innerHTML = `<p style="text-align: center; color: var(--text-muted);">Még nincs egyetlen jegyzet sem.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = data.map(note => {
+                const date = new Date(note.created_at).toLocaleString('hu-HU');
+                return `
+          <div class="note-card">
+            <h3>${escapeHtml(note.title)}</h3>
+            <p>${escapeHtml(note.content)}</p>
+            <small>${date}</small>
+          </div>
+        `;
+            }).join("");
+        }
+
+        // Mentés kezelése
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            const title = document.getElementById("title").value.trim();
+            const content = document.getElementById("content").value.trim();
+
+            if (!title || !content) return;
+
+            if (!supabaseClient || SUPABASE_URL.includes("IDE_JON")) {
+                alert("Kérlek előbb állítsd be a Supabase adatokat!");
+                return;
+            }
+
+            saveButton.disabled = true;
+            saveButton.textContent = "Mentés folyamatban...";
+
+            const { error } = await supabaseClient
+                .from("notes")
+                .insert([{ title, content }]);
+
+            saveButton.disabled = false;
+            saveButton.textContent = "Jegyzet Mentése";
+
+            if (error) {
+                alert("Hiba: " + error.message);
+                return;
+            }
+
+            form.reset();
+            loadNotes();
+        });
+
+        // Indítás
+        loadNotes();
+    </script>
+</body>
+
+</html>
